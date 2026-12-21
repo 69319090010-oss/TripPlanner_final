@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, empty_state, trip_select, budget_alert, progress_bar %}
+{% block title %}บันทึกรายจ่าย{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>บันทึกรายจ่าย</h1>
+    <p class="muted">{{ expenses|length }} รายการ{% if not filter_trip %} จากทุกทริป{% endif %}</p>
+  </div>
+  <div class="actions">
+    {{ trip_select(trips, filter_trip, url_for('expenses'), 'ทุกทริป') }}
+    {% if trips %}
+    <button class="btn btn-primary" type="button" data-open="expense-dialog" data-title="เพิ่มรายจ่าย"
+            data-row='{{ {"trip_id": filter_trip, "back_trip": filter_trip}|tojson }}'>{{ icon('add', 18) }}เพิ่มรายจ่าย</button>
+    {% endif %}
+  </div>
+</div>
+
+{% if not trips %}
+<div class="card">{{ empty_state('ยังไม่มีทริป', 'ต้องสร้างทริปก่อน จึงจะบันทึกรายจ่ายได้', url_for('trip_new'), 'สร้างทริปใหม่') }}</div>
+{% else %}
+{{ budget_alert(summary) }}
+<section class="stats">
+  <div class="card stat-box"><p class="muted">งบประมาณ</p><p class="stat-value">฿{{ summary.budget|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">ค่าใช้จ่ายรวม</p><p class="stat-value">฿{{ summary.total|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">เงินคงเหลือ</p><p class="stat-value {{ 'negative' if summary.remaining < 0 }}">฿{{ summary.remaining|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">ใช้งบไปแล้ว</p><p class="stat-value">{{ summary.percent }}%</p>{{ progress_bar(summary.percent, summary.status) }}</div>
+</section>
+
+<div class="card">
+  {% if expenses %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>วันที่</th>{% if not filter_trip %}<th>ทริป</th>{% endif %}<th>ประเภท</th><th>รายละเอียด</th><th class="num">จำนวนเงิน</th><th><span class="sr-only">จัดการ</span></th></tr></thead>
+      <tbody>
+      {% for e in expenses %}
+        <tr>
+          <td class="nowrap">{{ e.expense_date|thai_date }}</td>
+          {% if not filter_trip %}<td>{{ e.trip_name }}</td>{% endif %}
+          <td><span class="pill pill-line">{{ e.category }}</span></td>
+          <td>{{ e.description or '-' }}</td>
+          <td class="num strong">฿{{ e.amount|baht }}</td>
+          <td class="row-actions">
+            <button class="icon-btn" type="button" aria-label="แก้ไข" data-open="expense-dialog" data-title="แก้ไขรายจ่าย" data-row='{{ dict(e, back_trip=filter_trip)|tojson }}'>{{ icon('edit', 18) }}</button>
+            <form method="post" action="{{ url_for('expense_delete', expense_id=e.id) }}" data-confirm="ลบรายการรายจ่ายนี้ใช่หรือไม่?">
+              <button class="icon-btn icon-btn-danger" type="submit" aria-label="ลบ">{{ icon('trash', 18) }}</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  {{ empty_state('ยังไม่มีรายจ่าย', 'กด "เพิ่มรายจ่าย" เพื่อบันทึกรายการแรก') }}
+  {% endif %}
+</div>
+
+<dialog id="expense-dialog" class="dialog" aria-labelledby="expense-dialog-title">
+  <form method="post" action="{{ url_for('expense_save') }}" novalidate data-validate>
+    <div class="dialog-head">
+      <h2 class="dlg-title" id="expense-dialog-title">เพิ่มรายจ่าย</h2>
+      <button class="icon-btn" type="button" data-close aria-label="ปิด">{{ icon('close', 20) }}</button>
+    </div>
+    <ul class="form-errors notice notice-danger" hidden role="alert"></ul>
+    <input type="hidden" name="id">
+    <input type="hidden" name="back_trip" value="{{ filter_trip or '' }}">
+    <div class="form-grid">
+      <div class="field span-2">
+        <label for="e-trip">ทริป</label>
+        <select id="e-trip" name="trip_id" data-label="ทริป" data-required>
+          <option value="">เลือกทริป</option>
+          {% for t in trips %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="e-cat">ประเภทค่าใช้จ่าย</label>
+        <select id="e-cat" name="category" data-label="ประเภทค่าใช้จ่าย" data-required>
+          <option value="">เลือกประเภท</option>
+          {% for c in CATEGORIES %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="e-amount">จำนวนเงิน (บาท)</label>
+        <input id="e-amount" name="amount" type="text" inputmode="decimal" placeholder="เช่น 350" data-label="จำนวนเงิน" data-required data-type="money" data-positive>
+      </div>
+      <div class="field span-2">
+        <label for="e-date">วันที่ใช้จ่าย</label>
+        <input id="e-date" name="expense_date" type="date" data-label="วันที่ใช้จ่าย" data-required data-default-today>
+      </div>
+      <div class="field span-2">
+        <label for="e-desc">รายละเอียดเพิ่มเติม</label>
+        <textarea id="e-desc" name="description" rows="2" maxlength="500" data-label="รายละเอียด"></textarea>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">บันทึก</button>
+      <button class="btn" type="button" data-close>ยกเลิก</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

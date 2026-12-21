@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, progress_bar, empty_state %}
+{% block title %}รายการทริปทั้งหมด{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>รายการทริปทั้งหมด</h1>
+    <p class="muted">มี {{ trips|length }} ทริปในระบบ</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('trip_new') }}">{{ icon('add', 18) }}สร้างทริปใหม่</a>
+</div>
+
+{% if trips %}
+<div class="card-grid">
+  {% for t in trips %}
+  <article class="card trip-card">
+    <div class="trip-card-top">
+      <span class="pill pill-line">{{ t.phase }}</span>
+      {{ status_pill(t.status) }}
+    </div>
+    <h2><a class="link" href="{{ url_for('trip_detail', trip_id=t.id) }}">{{ t.name }}</a></h2>
+    <p class="muted">{{ icon('pin', 16) }} {{ t.destination }}</p>
+    <p class="muted">{{ icon('calendar', 16) }} {{ t.start_date|thai_date }} - {{ t.end_date|thai_date }} ({{ t.days }} วัน)</p>
+    <div class="trip-money">
+      <div><span class="muted small">งบประมาณ</span><strong>฿{{ t.budget|baht }}</strong></div>
+      <div><span class="muted small">ใช้ไปแล้ว</span><strong>฿{{ t.total|baht }}</strong></div>
+    </div>
+    {{ progress_bar(t.percent, t.status) }}
+    <p class="small muted">{{ t.message }}</p>
+    <div class="actions">
+      <a class="btn btn-sm" href="{{ url_for('trip_detail', trip_id=t.id) }}">{{ icon('eye', 16) }}รายละเอียด</a>
+      <a class="btn btn-sm" href="{{ url_for('trip_edit', trip_id=t.id) }}">{{ icon('edit', 16) }}แก้ไข</a>
+      <form method="post" action="{{ url_for('trip_delete', trip_id=t.id) }}" data-confirm="ลบทริป &quot;{{ t.name }}&quot; พร้อมกำหนดการและรายจ่ายทั้งหมดของทริปนี้ใช่หรือไม่?">
+        <button class="btn btn-sm btn-danger" type="submit">{{ icon('trash', 16) }}ลบ</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">{{ empty_state('ยังไม่มีทริป', 'สร้างทริปแรกของคุณเพื่อเริ่มวางแผน', url_for('trip_new'), 'สร้างทริปใหม่') }}</div>
+{% endif %}
+{% endblock %}

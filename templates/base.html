@@ -1,0 +1,62 @@
+{% from "_macros.html" import icon %}
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} | TripPlanner</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#main">ข้ามไปยังเนื้อหา</a>
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
+    <a class="brand" href="{{ url_for('dashboard') }}">
+      <span class="brand-mark">{{ icon('compass', 22) }}</span>
+      <span>TripPlanner</span>
+    </a>
+    <nav class="nav">
+      {% for active_endpoints, target, label, icon_name in NAV %}
+      <a href="{{ url_for(target) }}" class="{{ 'active' if endpoint in active_endpoints }}"
+         {% if endpoint in active_endpoints %}aria-current="page"{% endif %}>
+        {{ icon(icon_name, 20) }}<span>{{ label }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+    <p class="sidebar-note">ข้อมูลแยกตามเบราว์เซอร์ของแต่ละเครื่อง ถ้าล้างคุกกี้จะไม่เห็นข้อมูลเดิม</p>
+  </aside>
+  <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+
+  <div class="content">
+    <header class="topbar">
+      <button class="icon-btn" id="menu-toggle" type="button" aria-label="เปิดเมนู" aria-controls="sidebar" aria-expanded="false">{{ icon('menu', 22) }}</button>
+      <span class="topbar-title">TripPlanner</span>
+    </header>
+    <main class="main" id="main">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flashes">
+          {% for category, message in messages %}
+          <div class="notice notice-{{ category }}" role="status">
+            {{ icon('check' if category == 'success' else 'alert', 22) }}
+            <div><p>{{ message }}</p></div>
+            <button class="notice-close" type="button" aria-label="ปิดข้อความ">{{ icon('close', 18) }}</button>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+{% block scripts %}{% endblock %}
+{% if reopen %}<script>window.TP_REOPEN = {{ reopen|tojson }};</script><script>TP.reopen();</script>{% endif %}
+</body>
+</html>

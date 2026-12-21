@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, progress_bar, budget_alert %}
+{% block title %}{{ trip.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="muted"><a class="link" href="{{ url_for('trips') }}">รายการทริปทั้งหมด</a></p>
+    <h1>{{ trip.name }}</h1>
+    <p class="muted">{{ icon('pin', 16) }} {{ trip.destination }} &nbsp; {{ icon('calendar', 16) }} {{ trip.start_date|thai_date }} - {{ trip.end_date|thai_date }} ({{ trip.days }} วัน) &nbsp; <span class="pill pill-line">{{ trip.phase }}</span></p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="{{ url_for('recommend', trip_id=trip.id) }}">{{ icon('compass', 18) }}AI แนะนำที่เที่ยว/ที่พัก</a>
+    <a class="btn" href="{{ url_for('trip_edit', trip_id=trip.id) }}">{{ icon('edit', 18) }}แก้ไขทริป</a>
+    <form method="post" action="{{ url_for('trip_delete', trip_id=trip.id) }}" data-confirm="ลบทริป &quot;{{ trip.name }}&quot; พร้อมกำหนดการและรายจ่ายทั้งหมดของทริปนี้ใช่หรือไม่?">
+      <button class="btn btn-danger" type="submit">{{ icon('trash', 18) }}ลบทริป</button>
+    </form>
+  </div>
+</div>
+
+{{ budget_alert(trip) }}
+
+<section class="stats">
+  <div class="card stat-box"><p class="muted">งบประมาณ</p><p class="stat-value">฿{{ trip.budget|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">ค่าใช้จ่ายรวม</p><p class="stat-value">฿{{ trip.total|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">เงินคงเหลือ</p><p class="stat-value {{ 'negative' if trip.remaining < 0 }}">฿{{ trip.remaining|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">เฉลี่ยต่อวัน</p><p class="stat-value">฿{{ trip.avg_per_day|baht }}</p></div>
+</section>
+<div class="card">
+  <div class="card-head"><h2>การใช้งบประมาณ {{ trip.percent }}%</h2>{{ status_pill(trip.status) }}</div>
+  {{ progress_bar(trip.percent, trip.status) }}
+</div>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <h2>กำหนดการ ({{ itinerary_count }} รายการ)</h2>
+      <a class="link" href="{{ url_for('itinerary', trip_id=trip.id) }}">จัดการกำหนดการ</a>
+    </div>
+    {% if itinerary %}
+    <ul class="plain-list">
+      {% for it in itinerary %}
+      <li><span class="strong nowrap">{{ it.day_date|thai_date }} {{ it.time }}</span><span>{{ it.place_name }}</span><span class="num muted">฿{{ it.est_cost|baht }}</span></li>
+      {% endfor %}
+    </ul>
+    <p class="small muted">ค่าใช้จ่ายตามแผนรวม ฿{{ planned|baht }}</p>
+    {% else %}
+    <p class="muted">ยังไม่มีกำหนดการ</p>
+    <a class="btn btn-sm" href="{{ url_for('itinerary', trip_id=trip.id) }}">เพิ่มกำหนดการ</a>
+    {% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <h2>รายจ่ายล่าสุด</h2>
+      <a class="link" href="{{ url_for('expenses', trip_id=trip.id) }}">จัดการรายจ่าย</a>
+    </div>
+    {% if expenses %}
+    <ul class="plain-list">
+      {% for e in expenses %}
+      <li><span class="strong nowrap">{{ e.expense_date|thai_date }}</span><span>{{ e.category }}{% if e.description %} - {{ e.description }}{% endif %}</span><span class="num">฿{{ e.amount|baht }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">ยังไม่มีรายจ่าย</p>
+    <a class="btn btn-sm" href="{{ url_for('expenses', trip_id=trip.id) }}">บันทึกรายจ่าย</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>สถานที่ของทริปนี้ ({{ places|length }})</h2>
+    <a class="link" href="{{ url_for('places', trip_id=trip.id) }}">จัดการสถานที่</a>
+  </div>
+  {% if places %}
+  <div class="chips">{% for p in places %}<span class="pill pill-line">{{ p.name }}</span>{% endfor %}</div>
+  <p><a class="link" href="{{ url_for('travel_map', trip_id=trip.id) }}">ดูบนแผนที่</a></p>
+  {% else %}
+  <p class="muted">ยังไม่มีสถานที่ที่ผูกกับทริปนี้</p>
+  {% endif %}
+  {% if trip.notes %}<hr><p class="muted small">บันทึก</p><p>{{ trip.notes }}</p>{% endif %}
+</section>
+{% endblock %}

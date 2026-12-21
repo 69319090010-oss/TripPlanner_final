@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, empty_state, trip_select %}
+{% block title %}แผนที่ท่องเที่ยว{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>แผนที่ท่องเที่ยว</h1>
+    <p class="muted">{{ markers|length }} สถานที่บนแผนที่ &middot; แผนที่จาก OpenStreetMap</p>
+  </div>
+  <div class="actions">
+    {{ trip_select(trips, filter_trip, url_for('travel_map'), 'ทุกทริป') }}
+    <a class="btn btn-primary" href="{{ url_for('places') }}">{{ icon('add', 18) }}เพิ่มสถานที่</a>
+  </div>
+</div>
+
+<div class="map-layout">
+  <div id="map" class="map" role="application" aria-label="แผนที่สถานที่ท่องเที่ยว"></div>
+  <aside class="card map-list">
+    <h2>สถานที่ทั้งหมด</h2>
+    {% if markers %}
+    <ul class="plain-list plain-list-stack">
+      {% for m in markers %}
+      <li><button type="button" class="map-item" data-marker="{{ m.id }}">
+        <span class="strong">{{ m.name }}</span>
+        <span class="small muted">{{ m.province }}{% if m.approx %} &middot; ตำแหน่งโดยประมาณ{% endif %}</span>
+      </button></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">ยังไม่มีสถานที่ที่แสดงบนแผนที่ เพิ่มสถานที่พร้อมจังหวัดหรือพิกัด</p>
+    {% endif %}
+    {% if unmapped %}
+    <hr>
+    <p class="small muted">สถานที่เหล่านี้ยังไม่มีพิกัดและระบบไม่รู้จักจังหวัด จึงไม่แสดงบนแผนที่:</p>
+    <ul class="plain-list">{% for p in unmapped %}<li>{{ p.name }} ({{ p.province }})</li>{% endfor %}</ul>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  const MARKERS = {{ markers|tojson }};
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const map = L.map('map').setView([13.0, 101.0], 6);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
+
+  const byId = {};
+  const bounds = [];
+  MARKERS.forEach(m => {
+    const icon = L.divIcon({ className: '', html: '<span class="pin' + (m.approx ? ' pin-approx' : '') + '"></span>',
+                             iconSize: [26, 26], iconAnchor: [13, 13], popupAnchor: [0, -14] });
+    const dir = 'https://www.google.com/maps/dir/?api=1&destination=' + m.lat + ',' + m.lng;
+    let html = '<div class="popup"><strong>' + esc(m.name) + '</strong><br><span>' + esc(m.province) + '</span>';
+    if (m.trip_name) html += '<br><span>ทริป: ' + esc(m.trip_name) + '</span>';
+    if (m.description) html += '<p>' + esc(m.description) + '</p>';
+    html += '<p>ค่าใช้จ่ายโดยประมาณ ฿' + Number(m.est_cost).toLocaleString('th-TH', {minimumFractionDigits: 2}) + '</p>';
+    if (m.approx) html += '<p class="popup-note">ตำแหน่งโดยประมาณตามจังหวัด</p>';
+    html += '<a href="' + dir + '" target="_blank" rel="noopener noreferrer">เปิดเส้นทางใน Google Maps</a>';
+    if (/^https?:\/\//i.test(m.map_url)) html += '<br><a href="' + esc(m.map_url) + '" target="_blank" rel="noopener noreferrer">ลิงก์แผนที่ที่บันทึกไว้</a>';
+    html += '</div>';
+    byId[m.id] = L.marker([m.lat, m.lng], { icon }).addTo(map).bindPopup(html);
+    bounds.push([m.lat, m.lng]);
+  });
+  if (bounds.length === 1) map.setView(bounds[0], 12);
+  else if (bounds.length > 1) map.fitBounds(bounds, { padding: [40, 40] });
+
+  document.querySelectorAll('[data-marker]').forEach(btn => btn.addEventListener('click', () => {
+    const marker = byId[btn.dataset.marker];
+    if (!marker) return;
+    map.setView(marker.getLatLng(), Math.max(map.getZoom(), 11));
+    marker.openPopup();
+    document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }));
+</script>
+{% endblock %}

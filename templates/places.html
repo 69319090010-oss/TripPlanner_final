@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, empty_state, trip_select %}
+{% block title %}สถานที่ท่องเที่ยว{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>สถานที่ท่องเที่ยว</h1>
+    <p class="muted">{{ places|length }} แห่ง &middot; ค่าใช้จ่ายโดยประมาณรวม ฿{{ total_cost|baht }}</p>
+  </div>
+  <div class="actions">
+    {{ trip_select(trips, filter_trip, url_for('places'), 'ทุกทริป') }}
+    <button class="btn btn-primary" type="button" data-open="place-dialog" data-title="เพิ่มสถานที่ท่องเที่ยว"
+            data-row='{{ {"trip_id": filter_trip, "back_trip": filter_trip}|tojson }}'>{{ icon('add', 18) }}เพิ่มสถานที่</button>
+  </div>
+</div>
+
+{% if places %}
+<div class="card-grid">
+  {% for p in places %}
+  <article class="card place-card">
+    <div class="trip-card-top">
+      <span class="pill pill-line">{{ p.province }}</span>
+      {% if p.trip_name %}<span class="small muted">{{ p.trip_name }}</span>{% endif %}
+    </div>
+    <h2>{{ p.name }}</h2>
+    {% if p.description %}<p class="muted clamp">{{ p.description }}</p>{% endif %}
+    <p class="strong">ค่าใช้จ่ายโดยประมาณ ฿{{ p.est_cost|baht }}</p>
+    <div class="actions">
+      {% if p.map_url %}<a class="btn btn-sm" href="{{ p.map_url }}" target="_blank" rel="noopener noreferrer">{{ icon('external', 16) }}ลิงก์แผนที่</a>{% endif %}
+      <a class="btn btn-sm" href="{{ url_for('travel_map', trip_id=p.trip_id) if p.trip_id else url_for('travel_map') }}">{{ icon('map', 16) }}ดูบนแผนที่</a>
+      <button class="btn btn-sm" type="button" data-open="place-dialog" data-title="แก้ไขสถานที่ท่องเที่ยว"
+              data-row='{{ p|tojson }}'>{{ icon('edit', 16) }}แก้ไข</button>
+      <form method="post" action="{{ url_for('place_delete', place_id=p.id) }}" data-confirm="ลบสถานที่ &quot;{{ p.name }}&quot; ใช่หรือไม่?">
+        <button class="btn btn-sm btn-danger" type="submit">{{ icon('trash', 16) }}ลบ</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card">{{ empty_state('ยังไม่มีสถานที่ท่องเที่ยว', 'เพิ่มสถานที่ที่อยากไป พร้อมค่าใช้จ่ายโดยประมาณและลิงก์แผนที่') }}</div>
+{% endif %}
+
+<dialog id="place-dialog" class="dialog" aria-labelledby="place-dialog-title">
+  <form method="post" action="{{ url_for('place_save') }}" novalidate data-validate>
+    <div class="dialog-head">
+      <h2 class="dlg-title" id="place-dialog-title">เพิ่มสถานที่ท่องเที่ยว</h2>
+      <button class="icon-btn" type="button" data-close aria-label="ปิด">{{ icon('close', 20) }}</button>
+    </div>
+    <ul class="form-errors notice notice-danger" hidden role="alert"></ul>
+    <input type="hidden" name="id">
+    <input type="hidden" name="back_trip" value="{{ filter_trip or '' }}">
+    <div class="form-grid">
+      <div class="field span-2">
+        <label for="p-name">ชื่อสถานที่</label>
+        <input id="p-name" name="name" type="text" maxlength="120" data-label="ชื่อสถานที่" data-required>
+      </div>
+      <div class="field">
+        <label for="p-province">จังหวัด</label>
+        <input id="p-province" name="province" type="text" list="province-list" maxlength="80" data-label="จังหวัด" data-required>
+        <datalist id="province-list">{% for pv in PROVINCES %}<option value="{{ pv }}">{% endfor %}</datalist>
+      </div>
+      <div class="field">
+        <label for="p-cost">ค่าใช้จ่ายโดยประมาณ (บาท)</label>
+        <input id="p-cost" name="est_cost" type="text" inputmode="decimal" placeholder="0" data-label="ค่าใช้จ่ายโดยประมาณ" data-type="money">
+      </div>
+      <div class="field span-2">
+        <label for="p-trip">ทริป (ไม่บังคับ)</label>
+        <select id="p-trip" name="trip_id">
+          <option value="">ไม่ระบุทริป</option>
+          {% for t in trips %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field span-2">
+        <label for="p-desc">รายละเอียด</label>
+        <textarea id="p-desc" name="description" rows="3" maxlength="1000" data-label="รายละเอียด"></textarea>
+      </div>
+      <div class="field span-2">
+        <label for="p-url">ลิงก์แผนที่ (Google Maps)</label>
+        <input id="p-url" name="map_url" type="url" maxlength="500" placeholder="https://www.google.com/maps/..." data-label="ลิงก์แผนที่" data-type="url">
+        <p class="hint">ถ้าลิงก์แบบยาวมีพิกัด ระบบจะอ่านพิกัดให้เอง ลิงก์แบบสั้นให้กรอกพิกัดด้านล่าง</p>
+      </div>
+      <div class="field">
+        <label for="p-lat">ละติจูด</label>
+        <input id="p-lat" name="lat" type="text" inputmode="decimal" placeholder="เช่น 18.8048" data-label="ละติจูด" data-type="lat">
+      </div>
+      <div class="field">
+        <label for="p-lng">ลองจิจูด</label>
+        <input id="p-lng" name="lng" type="text" inputmode="decimal" placeholder="เช่น 98.9217" data-label="ลองจิจูด" data-type="lng">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">บันทึก</button>
+      <button class="btn" type="button" data-close>ยกเลิก</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

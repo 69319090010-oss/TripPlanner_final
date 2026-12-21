@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, empty_state, trip_select %}
+{% block title %}ตารางกำหนดการเดินทาง{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>ตารางกำหนดการเดินทาง</h1>
+    {% if trip %}<p class="muted">{{ trip.name }} &middot; {{ trip.start_date|thai_date }} - {{ trip.end_date|thai_date }}</p>{% endif %}
+  </div>
+  {% if trip %}
+  <div class="actions">
+    {{ trip_select(trips, trip.id, url_for('itinerary')) }}
+    <button class="btn btn-primary" type="button" data-open="itinerary-dialog" data-title="เพิ่มกำหนดการ"
+            data-row='{{ {"trip_id": trip.id}|tojson }}'>{{ icon('add', 18) }}เพิ่มกิจกรรม</button>
+  </div>
+  {% endif %}
+</div>
+
+{% if not trip %}
+<div class="card">{{ empty_state('ยังไม่มีทริป', 'ต้องสร้างทริปก่อน จึงจะเพิ่มกำหนดการเดินทางได้', url_for('trip_new'), 'สร้างทริปใหม่') }}</div>
+{% else %}
+{% if plan_note %}
+<div class="notice notice-{{ 'over' if plan_note[0] == 'over' else ('near' if plan_note[0] == 'near' else 'ok') }}">
+  {{ icon('alert' if plan_note[0] != 'ok' else 'check', 22) }}<div><p>{{ plan_note[1] }}</p></div>
+</div>
+{% endif %}
+
+<div class="days">
+  {% for d in days %}
+  <section class="day">
+    <header class="day-head">
+      <p class="day-no">วันที่ {{ d.number }}</p>
+      <p class="muted small">{{ d.date|thai_date }}</p>
+      {% if d['items'] %}<p class="small strong">฿{{ d.cost|baht }}</p>{% endif %}
+    </header>
+    <div class="day-body card">
+      {% if d['items'] %}
+      <ol class="slots">
+        {% for it in d['items'] %}
+        <li class="slot">
+          <span class="slot-time">{{ it.time }}</span>
+          <div class="slot-main">
+            <p class="strong">{{ it.place_name }}</p>
+            {% if it.activity %}<p class="muted">{{ it.activity }}</p>{% endif %}
+          </div>
+          <span class="num">฿{{ it.est_cost|baht }}</span>
+          <div class="actions">
+            <button class="icon-btn" type="button" aria-label="แก้ไข" data-open="itinerary-dialog" data-title="แก้ไขกำหนดการ" data-row='{{ it|tojson }}'>{{ icon('edit', 18) }}</button>
+            <form method="post" action="{{ url_for('itinerary_delete', item_id=it.id) }}" data-confirm="ลบกิจกรรมนี้ใช่หรือไม่?">
+              <button class="icon-btn icon-btn-danger" type="submit" aria-label="ลบ">{{ icon('trash', 18) }}</button>
+            </form>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="muted">ยังไม่มีกิจกรรมในวันนี้</p>
+      {% endif %}
+      <button class="btn btn-sm" type="button" data-open="itinerary-dialog" data-title="เพิ่มกำหนดการ"
+              data-row='{{ {"trip_id": trip.id, "day_date": d.date}|tojson }}'>{{ icon('add', 16) }}เพิ่มกิจกรรมวันนี้</button>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+<dialog id="itinerary-dialog" class="dialog" aria-labelledby="itinerary-dialog-title">
+  <form method="post" action="{{ url_for('itinerary_save') }}" novalidate data-validate>
+    <div class="dialog-head">
+      <h2 class="dlg-title" id="itinerary-dialog-title">เพิ่มกำหนดการ</h2>
+      <button class="icon-btn" type="button" data-close aria-label="ปิด">{{ icon('close', 20) }}</button>
+    </div>
+    <ul class="form-errors notice notice-danger" hidden role="alert"></ul>
+    <input type="hidden" name="id">
+    <input type="hidden" name="trip_id" value="{{ trip.id }}">
+    <div class="form-grid">
+      <div class="field">
+        <label for="i-date">วันที่เดินทาง</label>
+        <input id="i-date" name="day_date" type="date" min="{{ trip.start_date }}" max="{{ trip.end_date }}"
+               data-label="วันที่เดินทาง" data-required data-min="{{ trip.start_date }}" data-max="{{ trip.end_date }}">
+      </div>
+      <div class="field">
+        <label for="i-time">เวลา</label>
+        <input id="i-time" name="time" type="time" data-label="เวลา" data-required>
+      </div>
+      <div class="field span-2">
+        <label for="i-place">เลือกจากสถานที่ที่บันทึกไว้</label>
+        <select id="i-place" name="place_id" data-place-select>
+          <option value="">ไม่เลือก (พิมพ์ชื่อเอง)</option>
+          {% for p in places %}<option value="{{ p.id }}" data-name="{{ p.name }}" data-cost="{{ p.est_cost }}">{{ p.name }} ({{ p.province }})</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field span-2">
+        <label for="i-name">ชื่อสถานที่</label>
+        <input id="i-name" name="place_name" type="text" maxlength="120" data-label="ชื่อสถานที่">
+      </div>
+      <div class="field span-2">
+        <label for="i-activity">รายละเอียดกิจกรรม</label>
+        <textarea id="i-activity" name="activity" rows="2" maxlength="500" data-label="รายละเอียดกิจกรรม"></textarea>
+      </div>
+      <div class="field span-2">
+        <label for="i-cost">ค่าใช้จ่ายโดยประมาณ (บาท)</label>
+        <input id="i-cost" name="est_cost" type="text" inputmode="decimal" placeholder="เว้นว่างเพื่อใช้ค่าของสถานที่ที่เลือก" data-label="ค่าใช้จ่ายโดยประมาณ" data-type="money">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">บันทึก</button>
+      <button class="btn" type="button" data-close>ยกเลิก</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}AI แนะนำที่เที่ยวและที่พัก{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>AI แนะนำที่เที่ยวและที่พัก</h1>
+    <p class="muted">ค้นหาใกล้จุดหมายปลายทาง และคัดตามงบที่กรอก</p>
+  </div>
+  <form method="get" class="filter-form">
+    <label for="r-trip" class="muted">ดึงข้อมูลจากทริป</label>
+    <select id="r-trip" name="trip_id" data-autosubmit>
+      <option value="">ไม่ระบุ</option>
+      {% for t in trips %}<option value="{{ t.id }}" {{ 'selected' if trip_id == t.id }}>{{ t.name }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+
+{% if not ready %}
+<div class="notice notice-warning">{{ icon('alert', 22) }}<div><p>ยังไม่ได้ตั้งค่า GROQ_API_KEY จึงยังค้นหาไม่ได้ (ดูวิธีใน README)</p></div></div>
+{% endif %}
+{% if errors %}
+<div class="notice notice-danger" role="alert">{{ icon('alert', 22) }}<div>{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div></div>
+{% endif %}
+
+<form method="post" class="card form-card" id="ai-form">
+  <input type="hidden" name="trip_id" value="{{ trip_id or '' }}">
+  <div class="form-grid">
+    <div class="field span-2"><label for="r-dest">จุดหมายปลายทาง</label>
+      <input id="r-dest" name="destination" maxlength="120" required value="{{ form.destination }}" placeholder="เช่น ดอยสุเทพ เชียงใหม่"></div>
+    <div class="field"><label for="r-budget">งบรวม (บาท)</label>
+      <input id="r-budget" name="budget" inputmode="decimal" required value="{{ form.budget }}"></div>
+    <div class="field"><label for="r-days">จำนวนวัน</label>
+      <input id="r-days" name="days" type="number" min="1" max="30" required value="{{ form.days }}"></div>
+    <div class="field"><label for="r-people">จำนวนคน</label>
+      <input id="r-people" name="people" type="number" min="1" max="20" required value="{{ form.people }}"></div>
+  </div>
+  <div class="actions"><button class="btn btn-primary" type="submit" {{ 'disabled' if not ready }}>{{ icon('compass', 18) }}ค้นหาด้วย AI</button></div>
+</form>
+
+{% if result %}
+<div class="notice notice-warning">{{ icon('alert', 22) }}<div><p>ชื่อ ระยะทาง และราคามาจาก AI เป็นค่าประมาณ ควรตรวจสอบก่อนจอง (ไม่ได้ค้นเว็บแบบเรียลไทม์) งบนี้ยังไม่รวมค่าอาหารและค่าเดินทาง</p></div></div>
+
+<div class="card">
+  <h2>ชุดตัวอย่างในงบ: ใช้ ฿{{ result.plan.total|baht }} เหลือ ฿{{ result.plan.left|baht }}</h2>
+  {% if result.plan.hotel %}<p>ที่พัก: {{ result.plan.hotel }}</p>
+  {% elif result.nights %}<p class="negative">ไม่พบที่พักที่เข้างบ ลองเพิ่มงบหรือลดจำนวนวัน</p>{% endif %}
+  <p>ที่เที่ยว: {{ result.plan.places|join(', ') or 'ไม่มีรายการที่เข้างบ' }}</p>
+</div>
+
+{% for title, items, unit, kind in [('ที่เที่ยวใกล้จุดหมาย', result.attractions, 'ค่าเข้าต่อคน', ''),
+                                   ('ที่พัก', result.hotels, 'ต่อห้องต่อคืน', '[ที่พัก] ')] %}
+{% if items %}
+<h2>{{ title }} ({{ items|length }})</h2>
+<div class="card-grid">
+  {% for p in items %}
+  <article class="card">
+    <h2>{{ p.name }}</h2>
+    {% if p.distance_km is not none %}<p class="small muted">ห่างประมาณ {{ p.distance_km|round(1) }} กม.</p>{% endif %}
+    <p class="muted">{{ p.detail }}</p>
+    <p class="strong">{{ unit }} ฿{{ p.price|baht }} &middot; รวม ฿{{ p.total|baht }}</p>
+    <div class="actions">
+      <a class="btn btn-sm" href="{{ p.map_url }}" target="_blank" rel="noopener noreferrer">{{ icon('map', 16) }}แผนที่</a>
+      <form method="post" action="{{ url_for('place_save') }}" data-save>
+        <input type="hidden" name="trip_id" value="{{ trip_id or '' }}">
+        <input type="hidden" name="name" value="{{ kind }}{{ p.name }}">
+        <input type="hidden" name="province" value="{{ form.destination[:80] }}">
+        <input type="hidden" name="description" value="{{ p.detail }}">
+        <input type="hidden" name="est_cost" value="{{ '%.2f'|format(p.total) }}">
+        <input type="hidden" name="map_url" value="{{ p.map_url if p.map_url|length <= 500 else '' }}">
+        <button class="btn btn-sm btn-primary" type="submit">{{ icon('add', 16) }}<span>บันทึก</span></button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endif %}
+{% endfor %}
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('ai-form').addEventListener('submit', e => {
+  const b = e.target.querySelector('button');
+  b.disabled = true; b.textContent = 'กำลังค้นหา... อาจใช้เวลาสักครู่';
+});
+// บันทึกโดยไม่ออกจากหน้า ผลค้นหาจึงไม่หาย
+document.querySelectorAll('form[data-save]').forEach(f => f.addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = f.querySelector('button'), label = b.querySelector('span');
+  b.disabled = true;
+  try {
+    const res = await fetch(f.action, { method: 'POST', body: new FormData(f) });
+    if (!res.ok) throw new Error();
+    label.textContent = 'บันทึกแล้ว';
+  } catch (err) {
+    b.disabled = false; label.textContent = 'ไม่สำเร็จ ลองอีกครั้ง';
+  }
+}));
+</script>
+{% endblock %}

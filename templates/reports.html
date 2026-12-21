@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, progress_bar, budget_alert, empty_state, trip_select %}
+{% block title %}สรุปงบประมาณ{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>สรุปงบประมาณ</h1>
+    <p class="muted">รายงานค่าใช้จ่าย แยกตามประเภท พร้อมกราฟวงกลมและกราฟแท่ง</p>
+  </div>
+  {% if trips %}<div class="actions">{{ trip_select(trips, filter_trip, url_for('reports'), 'ทุกทริป') }}</div>{% endif %}
+</div>
+
+{% if not trips %}
+<div class="card">{{ empty_state('ยังไม่มีข้อมูลสำหรับสร้างรายงาน', 'สร้างทริปและบันทึกรายจ่ายก่อน รายงานจะแสดงที่นี่', url_for('trip_new'), 'สร้างทริปใหม่') }}</div>
+{% else %}
+{{ budget_alert(summary) }}
+
+<section class="stats">
+  <div class="card stat-box"><p class="muted">งบประมาณทั้งหมด</p><p class="stat-value">฿{{ summary.budget|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">ค่าใช้จ่ายรวม</p><p class="stat-value">฿{{ summary.total|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">เงินคงเหลือ</p><p class="stat-value {{ 'negative' if summary.remaining < 0 }}">฿{{ summary.remaining|baht }}</p></div>
+  <div class="card stat-box"><p class="muted">เฉลี่ยต่อวัน</p><p class="stat-value">฿{{ summary.avg_per_day|baht }}</p></div>
+</section>
+<div class="card">
+  <div class="card-head"><h2>เปอร์เซ็นต์การใช้งบประมาณ {{ summary.percent }}%</h2>{{ status_pill(summary.status) }}</div>
+  {{ progress_bar(summary.percent, summary.status) }}
+</div>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>สัดส่วนค่าใช้จ่ายตามประเภท</h2>
+    {% if chart.pie.values %}
+    <div class="chart-box"><canvas id="pieChart" role="img" aria-label="กราฟวงกลมค่าใช้จ่ายตามประเภท"></canvas></div>
+    {% else %}{{ empty_state('ยังไม่มีรายจ่าย', 'บันทึกรายจ่ายเพื่อดูกราฟ', url_for('expenses'), 'บันทึกรายจ่าย') }}{% endif %}
+  </div>
+  <div class="card">
+    <h2>{{ chart.bar.title }}</h2>
+    {% if chart.bar.labels %}
+    <div class="chart-box"><canvas id="barChart" role="img" aria-label="{{ chart.bar.title }}"></canvas></div>
+    {% else %}<p class="muted">ยังไม่มีข้อมูลสำหรับกราฟแท่ง</p>{% endif %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>สรุปค่าใช้จ่ายแยกตามประเภท</h2>
+  {% if summary.category_rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ประเภท</th><th class="num">จำนวนเงิน</th><th class="num">สัดส่วน</th><th class="usage-col"><span class="sr-only">แถบสัดส่วน</span></th></tr></thead>
+      <tbody>
+      {% for r in summary.category_rows %}
+        <tr><td>{{ r.name }}</td><td class="num">฿{{ r.amount|baht }}</td><td class="num">{{ r.share }}%</td>
+            <td class="usage-col"><div class="bar"><span style="width: {{ r.share }}%"></span></div></td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><td>รวม</td><td class="num">฿{{ summary.total|baht }}</td><td class="num">100%</td><td></td></tr></tfoot>
+    </table>
+  </div>
+  {% else %}<p class="muted">ยังไม่มีรายจ่าย</p>{% endif %}
+</section>
+
+{% if not filter_trip %}
+<section class="card">
+  <h2>สรุปแต่ละทริป</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ทริป</th><th class="num">งบประมาณ</th><th class="num">ใช้ไป</th><th class="num">คงเหลือ</th><th class="num">เฉลี่ย/วัน</th><th>สถานะ</th></tr></thead>
+      <tbody>
+      {% for t in selected %}
+        <tr>
+          <td><a class="link strong" href="{{ url_for('reports', trip_id=t.id) }}">{{ t.name }}</a></td>
+          <td class="num">฿{{ t.budget|baht }}</td><td class="num">฿{{ t.total|baht }}</td>
+          <td class="num {{ 'negative' if t.remaining < 0 }}">฿{{ t.remaining|baht }}</td>
+          <td class="num">฿{{ t.avg_per_day|baht }}</td>
+          <td>{{ status_pill(t.status) }} <span class="small muted">{{ t.percent }}%</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if trips %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  const DATA = {{ chart|tojson }};
+  TP.chartDefaults();
+  const pie = document.getElementById('pieChart');
+  if (pie) {
+    new Chart(pie, { type: 'pie',
+      data: { labels: DATA.pie.labels, datasets: [{ data: DATA.pie.values, backgroundColor: TP.palette, borderColor: '#fff', borderWidth: 2 }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: TP.moneyTooltip() } } });
+  }
+  const bar = document.getElementById('barChart');
+  if (bar) {
+    const colors = ['#000', '#FF6A13'];
+    new Chart(bar, { type: 'bar',
+      data: { labels: DATA.bar.labels,
+              datasets: DATA.bar.series.map((s, i) => ({ label: s.name, data: s.values, backgroundColor: DATA.bar.series.length === 1 ? '#FF6A13' : colors[i] })) },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: DATA.bar.series.length > 1, position: 'bottom' }, tooltip: TP.moneyTooltip() },
+                 scales: { y: { beginAtZero: true, ticks: { callback: v => v.toLocaleString('th-TH') } } } } });
+  }
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_pill, progress_bar, empty_state %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>ภาพรวมการเดินทาง</h1>
+    <p class="muted">สรุปทริป งบประมาณ และค่าใช้จ่ายทั้งหมดในที่เดียว</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('trip_new') }}">{{ icon('add', 18) }}สร้างทริปใหม่</a>
+</div>
+
+<section class="dash-top" aria-label="สรุปตัวเลข">
+  <div class="hero-card">
+    <p class="hero-label">งบประมาณคงเหลือรวมทุกทริป</p>
+    <p class="hero-value {{ 'negative' if overall.remaining < 0 }}">฿{{ overall.remaining|baht }}</p>
+    {{ progress_bar(overall.percent, overall.status) }}
+    <dl class="hero-meta">
+      <div><dt>งบประมาณรวม</dt><dd>฿{{ overall.budget|baht }}</dd></div>
+      <div><dt>ค่าใช้จ่ายรวม</dt><dd>฿{{ overall.total|baht }}</dd></div>
+      <div><dt>ใช้ไปแล้ว</dt><dd>{{ overall.percent }}%</dd></div>
+    </dl>
+  </div>
+  <div class="stat-stack">
+    <div class="card stat">
+      <span class="stat-icon">{{ icon('list', 22) }}</span>
+      <div><p class="stat-value">{{ trips|length }}</p><p class="muted">จำนวนทริปทั้งหมด</p></div>
+    </div>
+    <div class="card stat">
+      <span class="stat-icon">{{ icon('pin', 22) }}</span>
+      <div><p class="stat-value">{{ place_count }}</p><p class="muted">สถานที่ท่องเที่ยว</p></div>
+    </div>
+  </div>
+</section>
+
+{% if alerts %}
+<section class="stack" aria-label="การแจ้งเตือนงบประมาณ">
+  {% for t in alerts %}
+  <div class="notice notice-{{ 'over' if t.status == 'over' else 'near' }}" role="alert">
+    {{ icon('alert', 22) }}
+    <div>
+      <strong>{{ t.name }}</strong>
+      <p>{{ t.message }}</p>
+    </div>
+    <a class="btn btn-sm" href="{{ url_for('trip_detail', trip_id=t.id) }}">ดูทริป</a>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% if trips %}
+<section class="grid-2">
+  <div class="card">
+    <h2>ค่าใช้จ่ายแยกตามประเภท</h2>
+    {% if chart.categories.values %}
+    <div class="chart-box"><canvas id="catChart" aria-label="กราฟวงกลมค่าใช้จ่ายตามประเภท" role="img"></canvas></div>
+    {% else %}
+    {{ empty_state('ยังไม่มีรายจ่าย', 'บันทึกรายจ่ายแรกเพื่อดูสัดส่วนตามประเภท', url_for('expenses'), 'บันทึกรายจ่าย') }}
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2>งบประมาณเทียบกับค่าใช้จ่ายแต่ละทริป</h2>
+    <div class="chart-box"><canvas id="tripChart" aria-label="กราฟแท่งงบประมาณและค่าใช้จ่าย" role="img"></canvas></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>ทริปล่าสุด</h2>
+    <a class="link" href="{{ url_for('trips') }}">ดูทั้งหมด</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ทริป</th><th>วันที่</th><th class="num">งบประมาณ</th><th class="num">ใช้ไป</th><th>การใช้งบ</th></tr></thead>
+      <tbody>
+      {% for t in trips[:5] %}
+        <tr>
+          <td><a class="link strong" href="{{ url_for('trip_detail', trip_id=t.id) }}">{{ t.name }}</a><br><span class="muted small">{{ t.destination }}</span></td>
+          <td class="nowrap">{{ t.start_date|thai_date }} - {{ t.end_date|thai_date }}</td>
+          <td class="num">฿{{ t.budget|baht }}</td>
+          <td class="num">฿{{ t.total|baht }}</td>
+          <td class="usage">{{ progress_bar(t.percent, t.status) }}<span class="small">{{ t.percent }}% {{ status_pill(t.status) }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% else %}
+<div class="card">
+  {{ empty_state('ยังไม่มีทริป', 'เริ่มจากสร้างทริปแรก แล้วเพิ่มกำหนดการ สถานที่ และรายจ่ายได้ทันที', url_for('trip_new'), 'สร้างทริปใหม่') }}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if trips %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  const DATA = {{ chart|tojson }};
+  TP.chartDefaults();
+  if (DATA.categories.values.length) {
+    new Chart(document.getElementById('catChart'), {
+      type: 'doughnut',
+      data: { labels: DATA.categories.labels,
+              datasets: [{ data: DATA.categories.values, backgroundColor: TP.palette, borderColor: '#fff', borderWidth: 2 }] },
+      options: { maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom' }, tooltip: TP.moneyTooltip() } }
+    });
+  }
+  new Chart(document.getElementById('tripChart'), {
+    type: 'bar',
+    data: { labels: DATA.trips.labels,
+            datasets: [{ label: 'งบประมาณ', data: DATA.trips.budget, backgroundColor: '#000' },
+                       { label: 'ค่าใช้จ่าย', data: DATA.trips.spent, backgroundColor: '#FF6A13' }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' }, tooltip: TP.moneyTooltip() },
+               scales: { y: { beginAtZero: true, ticks: { callback: v => v.toLocaleString('th-TH') } } } }
+  });
+</script>
+{% endif %}
+{% endblock %}

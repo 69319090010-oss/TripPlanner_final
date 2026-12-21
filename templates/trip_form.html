@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% set editing = trip is not none %}
+{% block title %}{{ 'แก้ไขทริป' if editing else 'สร้างทริปใหม่' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'แก้ไขทริป' if editing else 'สร้างทริปใหม่' }}</h1>
+    <p class="muted">กรอกข้อมูลพื้นฐานของทริป งบประมาณใช้คำนวณการแจ้งเตือนเมื่อใช้เงินใกล้ถึงหรือเกินงบ</p>
+  </div>
+</div>
+
+<form class="card form-card" method="post" novalidate data-validate>
+  <ul class="form-errors notice notice-danger" {{ 'hidden' if not errors }} role="alert">
+    {% for e in errors %}<li>{{ e }}</li>{% endfor %}
+  </ul>
+
+  <div class="form-grid">
+    <div class="field span-2">
+      <label for="name">ชื่อทริป</label>
+      <input id="name" name="name" type="text" maxlength="120" value="{{ form.get('name', '') }}" placeholder="เช่น เที่ยวเชียงใหม่ 3 วัน 2 คืน" data-label="ชื่อทริป" data-required>
+    </div>
+    <div class="field span-2">
+      <label for="destination">จังหวัด / จุดหมายปลายทาง</label>
+      <input id="destination" name="destination" type="text" list="province-list" maxlength="120" value="{{ form.get('destination', '') }}" placeholder="เช่น เชียงใหม่" data-label="จังหวัด/จุดหมายปลายทาง" data-required>
+      <datalist id="province-list">{% for p in PROVINCES %}<option value="{{ p }}">{% endfor %}</datalist>
+    </div>
+    <div class="field">
+      <label for="start_date">วันที่เริ่มต้น</label>
+      <input id="start_date" name="start_date" type="date" value="{{ form.get('start_date', '') }}" data-label="วันที่เริ่มต้น" data-required data-range-start>
+    </div>
+    <div class="field">
+      <label for="end_date">วันที่สิ้นสุด</label>
+      <input id="end_date" name="end_date" type="date" value="{{ form.get('end_date', '') }}" data-label="วันที่สิ้นสุด" data-required data-range-end>
+    </div>
+    <div class="field span-2">
+      <label for="budget">งบประมาณ (บาท)</label>
+      <input id="budget" name="budget" type="text" inputmode="decimal" value="{{ form.get('budget', '') }}" placeholder="เช่น 10000" data-label="งบประมาณ" data-required data-type="money">
+      <p class="hint">กรอกเป็นตัวเลข ไม่ติดลบ</p>
+    </div>
+    <div class="field span-2">
+      <label for="notes">บันทึกเพิ่มเติม</label>
+      <textarea id="notes" name="notes" rows="3" maxlength="1000" placeholder="เช่น รายชื่อผู้ร่วมเดินทาง ข้อควรจำ" data-label="บันทึกเพิ่มเติม">{{ form.get('notes', '') }}</textarea>
+    </div>
+  </div>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">{{ 'บันทึกการแก้ไข' if editing else 'สร้างทริป' }}</button>
+    <a class="btn" href="{{ url_for('trip_detail', trip_id=trip.id) if editing else url_for('trips') }}">ยกเลิก</a>
+  </div>
+</form>
+{% endblock %}
